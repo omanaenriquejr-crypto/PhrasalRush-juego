@@ -1,0 +1,863 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Phrasal Rush 60</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
+<style>
+/* Layout: one-screen pixel-art arcade UI. Portrait stacks title, time, stats and a board that fills the remaining height. Short landscape screens move title, time and stats into a left sidebar. Single deliberate dark look. */
+:root {
+  color-scheme: dark;
+  --bg: #170b34;
+  --bg-2: #1d0f42;
+  --panel: #2a1560;
+  --edge: #8a4be0;
+  --edge-hi: #b987ff;
+  --ink: #fff2c4;
+  --muted: #bfaef0;
+  --green: #9be15d;
+  --gold: #ffc933;
+  --red: #ff4d5e;
+  --blue: #4aa3ff;
+  --well: #150a30;
+  --font-px: "Press Start 2P", ui-monospace, "Courier New", monospace;
+  --font-term: "VT323", ui-monospace, "Courier New", monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+html, body { height: 100%; }
+body {
+  background: conic-gradient(var(--bg-2) 25%, var(--bg) 0 50%, var(--bg-2) 0 75%, var(--bg) 0) 0 0 / 16px 16px;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-term);
+  font-size: 20px;
+  line-height: 1.15;
+  padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  overflow-x: hidden;
+}
+main {
+  max-width: 720px; margin: 0 auto; height: 100%; min-height: 440px; padding: 4px;
+  display: grid; grid-template-rows: auto auto auto minmax(0, 1fr);
+  gap: 16px; gap: clamp(10px, 1.8dvh, 16px);
+}
+
+/* Pixel plate: notched corners made from four offset shadows */
+.px {
+  background: var(--panel);
+  box-shadow:
+    0 -4px 0 0 var(--edge), 0 4px 0 0 var(--edge), -4px 0 0 0 var(--edge), 4px 0 0 0 var(--edge),
+    inset 0 4px 0 0 rgba(255, 255, 255, 0.1), inset 0 -4px 0 0 rgba(0, 0, 0, 0.3);
+}
+.lbl { font-family: var(--font-px); font-size: 8px; color: var(--muted); letter-spacing: 0.04em; }
+.ico { display: inline-block; width: 24px; height: 24px; flex: none; background: center / contain no-repeat; }
+.ico.big { width: 45px; height: 45px; }
+
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.title {
+  padding: 12px 14px;
+  font-family: var(--font-px);
+  font-size: clamp(11px, 3.4vw, 16px);
+  color: var(--green);
+  text-shadow: 0 3px 0 #1c4d2b;
+  white-space: nowrap;
+}
+.tools { display: flex; gap: 12px; }
+.ibtn {
+  appearance: none; border: 0; cursor: pointer; width: 44px; height: 44px;
+  display: grid; place-items: center; background: var(--panel); color: var(--ink);
+  box-shadow: 0 -3px 0 0 var(--edge), 0 3px 0 0 var(--edge), -3px 0 0 0 var(--edge), 3px 0 0 0 var(--edge),
+    inset 0 -5px 0 0 rgba(0, 0, 0, 0.35), inset 0 3px 0 0 rgba(255, 255, 255, 0.12);
+  touch-action: manipulation;
+}
+.ibtn:active { transform: translateY(2px); }
+
+.timebox { display: flex; align-items: center; gap: 12px; padding: 12px 14px; position: relative; }
+.bar {
+  flex: 1; min-width: 0; height: 18px; background: var(--well);
+  box-shadow: 0 -3px 0 0 var(--edge-hi), 0 3px 0 0 var(--edge-hi), -3px 0 0 0 var(--edge-hi), 3px 0 0 0 var(--edge-hi);
+  overflow: hidden;
+}
+.bar > i {
+  display: block; height: 100%; width: 100%; background-color: var(--green);
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 8px, rgba(0, 0, 0, 0.35) 8px 10px),
+    linear-gradient(rgba(255, 255, 255, 0.35) 0 4px, transparent 4px);
+  transition: width 0.1s linear;
+}
+.bar.warn > i { background-color: var(--gold); }
+.bar.low > i { background-color: var(--red); }
+.num { font-family: var(--font-px); font-size: 14px; min-width: 62px; text-align: right; font-variant-numeric: tabular-nums; }
+.timebox.low .num { color: var(--red); }
+
+.hud { display: grid; grid-template-columns: 1.5fr 1fr 0.8fr; gap: 14px; }
+.stat { display: flex; align-items: center; gap: 8px; padding: 10px 10px; position: relative; min-width: 0; }
+.stat .sv { display: grid; gap: 6px; min-width: 0; }
+.stat b { font-family: var(--font-px); font-size: clamp(10px, 3vw, 14px); font-weight: 400; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stat.combo b { color: var(--gold); }
+
+.pop {
+  position: absolute; right: 8px; top: -18px; font-family: var(--font-px); font-size: 9px;
+  pointer-events: none; opacity: 0; text-shadow: 0 2px 0 #000;
+}
+.pop.plus { color: var(--green); }
+.pop.minus { color: var(--red); }
+.pop.show { animation: floatup 0.9s steps(6) forwards; }
+@keyframes floatup { 0% { opacity: 1; transform: translateY(8px); } 100% { opacity: 0; transform: translateY(-10px); } }
+
+.board { position: relative; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding-block: 4px; }
+.col { display: grid; gap: 12px; gap: clamp(7px, 1.5dvh, 12px); grid-template-rows: repeat(6, minmax(0, 1fr)); min-width: 0; min-height: 0; }
+.card {
+  --face: #3a1d7a; --line: #a066f5; --shade: #26115a;
+  appearance: none; border: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+  position: relative; min-width: 0; min-height: 0; padding: 6px 12px;
+  display: flex; flex-direction: column; justify-content: center; gap: 3px;
+  background: var(--face);
+  box-shadow:
+    0 -3px 0 0 var(--line), 0 3px 0 0 var(--line), -3px 0 0 0 var(--line), 3px 0 0 0 var(--line),
+    inset 0 -5px 0 0 var(--shade), inset 0 3px 0 0 rgba(255, 255, 255, 0.16);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.card:hover { --line: var(--edge-hi); }
+.card:active { transform: translateY(2px); }
+.card:focus-visible { outline: 3px dashed var(--gold); outline-offset: 6px; }
+.card:disabled { color: var(--ink); }
+.verb .main { font-family: var(--font-px); font-size: clamp(8px, 2.7vw, 12px); font-size: clamp(8px, min(2.7vw, 1.7dvh), 12px); line-height: 1.5; overflow-wrap: anywhere; }
+.verb .pron { font-size: clamp(13px, 4vw, 19px); font-size: clamp(13px, min(4vw, 2.5dvh), 19px); color: var(--muted); }
+.mean .main { font-size: clamp(14px, 4.6vw, 23px); font-size: clamp(14px, min(4.6vw, 2.9dvh), 23px); line-height: 1.02; overflow-wrap: anywhere; }
+.card.sel { --face: #5d34c4; --line: var(--gold); --shade: #3d2190; }
+.card.ok { --face: #1c4a36; --line: #5fd35a; --shade: #12301f; cursor: default; }
+.card.ok .main, .card.ok .pron { opacity: 0.6; }
+.card.ok::after { content: ""; position: absolute; right: 6px; top: 6px; width: 14px; height: 14px; background: var(--i-check) center / contain no-repeat; }
+.card.flash-ok { animation: flash 0.4s steps(4); }
+.card.bad { --face: #5a1730; --line: var(--red); --shade: #3b0d20; animation: shake 0.38s steps(6); }
+.card.swap { animation: appear 0.3s steps(4); }
+@keyframes flash { 0% { filter: brightness(2); } 100% { filter: none; } }
+@keyframes shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(6px); } }
+@keyframes appear { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+.pbtn {
+  --face: #5ad04a; --line: #1c4d2b; --shade: #2f8f35; --txt: #0f2a14;
+  appearance: none; border: 0; cursor: pointer; width: 100%;
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  padding: 16px 14px; font-family: var(--font-px); font-size: 13px; color: var(--txt);
+  background: var(--face); touch-action: manipulation;
+  box-shadow: 0 -4px 0 0 var(--line), 0 4px 0 0 var(--line), -4px 0 0 0 var(--line), 4px 0 0 0 var(--line),
+    inset 0 -6px 0 0 var(--shade), inset 0 4px 0 0 rgba(255, 255, 255, 0.4);
+}
+.pbtn.gold { --face: #ffc933; --line: #7a4a00; --shade: #d98a1c; --txt: #2a1700; }
+.pbtn:active { transform: translateY(3px); }
+.pbtn:focus-visible { outline: 3px dashed var(--ink); outline-offset: 8px; }
+
+/* Dialogs cover the whole screen and scroll if the device is very short */
+.overlay {
+  position: fixed; inset: 0; z-index: 20; display: grid; overflow: auto;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: rgba(14, 6, 34, 0.88);
+}
+.overlay.solid { background: #0f0626; }
+.overlay[hidden] { display: none; }
+.dialog { margin: auto; width: 100%; max-width: 420px; padding: 24px 18px; display: grid; gap: 16px; text-align: center; }
+.dialog h2 { margin: 0; font-family: var(--font-px); font-weight: 400; font-size: clamp(15px, 4.6vw, 20px); line-height: 1.4; color: var(--ink); text-shadow: 0 3px 0 #5a2fb0; }
+.dialog h2.green { color: var(--green); text-shadow: 0 3px 0 #1c4d2b; }
+.dialog .record { font-family: var(--font-px); font-size: 9px; color: var(--gold); }
+.rules { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; text-align: left; font-size: 22px; line-height: 1.05; }
+.rules li { padding-left: 22px; position: relative; }
+.rules li::before { content: ""; position: absolute; left: 2px; top: 6px; width: 10px; height: 10px; background: var(--gold); box-shadow: 2px 2px 0 #7a4a00; }
+.hint { font-size: 18px; color: var(--muted); }
+.trophy-big { display: grid; place-items: center; }
+.trophy-big .ico { width: 110px; height: 110px; }
+.final-msg { margin: 0; font-size: 24px; line-height: 1.05; }
+.stars { display: flex; justify-content: center; gap: 12px; }
+.slots { display: grid; gap: 12px; }
+.slot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.slot .lbl { color: var(--ink); font-size: 10px; }
+.slot b {
+  min-width: 140px; padding: 6px 10px; text-align: right; font-weight: 400; font-size: 26px;
+  background: var(--well); box-shadow: 0 -3px 0 0 var(--edge), 0 3px 0 0 var(--edge), -3px 0 0 0 var(--edge), 3px 0 0 0 var(--edge);
+  font-variant-numeric: tabular-nums;
+}
+.banner {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 4;
+  padding: 18px 22px; text-align: center; pointer-events: none; display: grid; gap: 10px;
+}
+.banner[hidden] { display: none; }
+.banner .big { font-family: var(--font-px); font-size: clamp(14px, 5vw, 22px); color: var(--green); text-shadow: 0 3px 0 #1c4d2b; white-space: nowrap; }
+.banner .sub { font-family: var(--font-px); font-size: 9px; color: var(--gold); }
+.banner.show { animation: bannerin 0.7s steps(5) forwards; }
+@keyframes bannerin { 0% { opacity: 0; transform: translate(-50%, -30%); } 25% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 1; transform: translate(-50%, -50%); } }
+
+.timebox.hit { animation: shake 0.38s steps(6); }
+.cheer {
+  position: absolute; left: 50%; top: 28%; transform: translate(-50%, -50%); z-index: 6;
+  padding: 14px 20px; text-align: center; pointer-events: none;
+  display: grid; gap: 10px; justify-items: center; width: min(88%, 320px);
+}
+.cheer[hidden] { display: none; }
+.cheer .ico { width: 66px; height: 66px; }
+.cheer .big { font-family: var(--font-px); font-size: clamp(12px, 4.2vw, 18px); line-height: 1.4; color: var(--gold); text-shadow: 0 3px 0 #7a4a00; }
+.cheer .sub { font-family: var(--font-px); font-size: 8px; line-height: 1.6; color: var(--green); }
+.cheer.show { animation: cheerin 1.6s steps(8) forwards; }
+@keyframes cheerin {
+  0% { opacity: 0; transform: translate(-50%, -30%) scale(0.8); }
+  15% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  85% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+}
+
+/* Narrow phones */
+@media (max-width: 380px) {
+  .card { padding: 5px 9px; }
+  .hud { gap: 10px; }
+  .slot b { min-width: 110px; }
+}
+/* Short portrait screens: tighter header */
+@media (max-height: 700px) {
+  body { padding-block: 10px; }
+  .title { padding: 8px 12px; }
+  .ibtn { width: 38px; height: 38px; }
+  .timebox { padding: 8px 12px; }
+  .stat { padding: 6px 10px; }
+  .stat .sv { gap: 4px; }
+  .dialog { padding: 18px 16px; gap: 12px; }
+}
+/* Landscape phones: sidebar on the left, board on the right */
+@media (orientation: landscape) and (max-height: 600px) {
+  main {
+    max-width: none; min-height: 0;
+    grid-template-columns: minmax(250px, 34%) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "top board" "time board" "hud board" "rest board";
+    column-gap: 22px;
+  }
+  .top { grid-area: top; }
+  .timebox { grid-area: time; }
+  .hud { grid-area: hud; grid-template-columns: 1fr 1fr; }
+  .hud .stat:first-child { grid-column: 1 / -1; }
+  .board { grid-area: board; }
+  .title { font-size: 12px; }
+  .rules { font-size: 19px; gap: 5px; }
+  .dialog { max-width: 560px; }
+  .slots { grid-template-columns: 1fr 1fr; }
+  .slot { flex-direction: column; align-items: stretch; gap: 6px; }
+  .slot b { min-width: 0; font-size: 22px; }
+  .ico.big { width: 36px; height: 36px; }
+  .trophy-big .ico { width: 66px; height: 66px; }
+  .final-msg { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card.flash-ok, .card.bad, .card.swap, .pop.show, .banner.show, .cheer.show, .timebox.hit { animation: none; }
+  .cheer.show { opacity: 1; }
+  .banner.show { opacity: 1; }
+  .bar > i { transition: none; }
+}
+</style>
+
+</head>
+<body>
+<main>
+  <header class="top">
+    <div class="title px">PHRASAL RUSH 60</div>
+    <div class="tools">
+      <button class="ibtn" id="btnSound" type="button" aria-label="Sonido"><i class="ico i-sound"></i></button>
+      <button class="ibtn" id="btnPause" type="button" aria-label="Pausa"><i class="ico i-pause"></i></button>
+    </div>
+  </header>
+
+  <section class="timebox px" id="timeBox">
+    <span class="lbl">TIME</span>
+    <div class="bar" id="bar"><i id="barFill"></i></div>
+    <span class="num" id="time">60.0</span>
+    <span class="pop plus" id="timePop">+2s</span>
+  </section>
+
+  <section class="hud">
+    <div class="stat px">
+      <i class="ico i-coin"></i>
+      <div class="sv"><span class="lbl">SCORE</span><b id="score">0</b></div>
+      <span class="pop plus" id="scorePop"></span>
+    </div>
+    <div class="stat px combo">
+      <i class="ico i-star"></i>
+      <div class="sv"><span class="lbl">COMBO</span><b id="mult">x1</b></div>
+    </div>
+    <div class="stat px">
+      <div class="sv"><span class="lbl">LEVEL</span><b id="level">1</b></div>
+    </div>
+  </section>
+
+  <section class="board" id="board">
+    <div class="col" id="left" aria-label="Phrasal verbs"></div>
+    <div class="col" id="right" aria-label="Significados"></div>
+    <div class="banner px" id="banner" hidden><span class="big">LEVEL UP!</span><span class="sub" id="bannerSub"></span></div>
+    <div class="cheer px" id="cheer" hidden><i class="ico i-trophy"></i><span class="big" id="cheerBig"></span><span class="sub" id="cheerSub"></span></div>
+  </section>
+
+  <div class="overlay" id="overlay">
+    <div class="dialog px" id="panel"></div>
+  </div>
+</main>
+
+<script>
+(function () {
+  var POOL = [
+    { v: "get on", p: "get on", m: "Subir a bus, tren o avión", g: "veh" },
+    { v: "get in", p: "gue in", m: "Entrar a un auto o taxi", g: "veh" },
+    { v: "look forward to", p: "luk forward tu", m: "Esperar con ansias", g: "wait" },
+    { v: "run out of", p: "ran aut of", m: "Quedarse sin algo" },
+    { v: "set up", p: "set ap", m: "Arreglar, organizar, configurar" },
+    { v: "cheer up", p: "cher ap", m: "Animar a alguien" },
+    { v: "turn on", p: "tern on", m: "Prender, encender" },
+    { v: "turn off", p: "tern of", m: "Apagar" },
+    { v: "take off", p: "teik of", m: "Quitarse (ropa) / despegar" },
+    { v: "put on", p: "put on", m: "Ponerse (ropa)" },
+    { v: "stand up", p: "stend ap", m: "Ponerse de pie" },
+    { v: "take care", p: "teik quer", m: "Cuidar" },
+    { v: "get along with", p: "guet along uit", m: "Llevarse bien con alguien" },
+    { v: "figure out", p: "figuior aut", m: "Resolver, deducir" },
+    { v: "work out", p: "work aut", m: "Entrenar, hacer ejercicio" },
+    { v: "find out", p: "faind aut", m: "Enterarse, descubrir" },
+    { v: "wake up", p: "ueik ap", m: "Despertarse" },
+    { v: "get up", p: "guet ap", m: "Levantarse de la cama" },
+    { v: "give up", p: "guiv ap", m: "Rendirse, dejar un hábito" },
+    { v: "pick up", p: "pik ap", m: "Recoger" },
+    { v: "look for", p: "luk for", m: "Buscar" },
+    { v: "put off", p: "put of", m: "Posponer", g: "delay" },
+    { v: "call off", p: "col of", m: "Cancelar", g: "delay" },
+    { v: "hang out", p: "jang aut", m: "Pasar el rato" },
+    { v: "calm down", p: "cam daun", m: "Calmarse" },
+    { v: "break down", p: "breik daun", m: "Descomponerse, averiarse" },
+    { v: "get over", p: "guet ouver", m: "Superar una pena o enfermedad" },
+    { v: "throw away", p: "zrou auei", m: "Tirar a la basura" },
+    { v: "hold on", p: "jould on", m: "Esperar, agarrarse", g: "wait" },
+    { v: "come back", p: "cam bak", m: "Regresar" }
+  ];
+  POOL.forEach(function (it, i) { it.id = i; if (!it.g) it.g = "u" + i; });
+
+  /* ---------- Pixel sprites (one character per pixel) ---------- */
+  var PAL = { Y: "#ffc933", L: "#fff3a8", O: "#d98a1c", K: "#1b0f3a", R: "#ff4d5e", G: "#6be05a", W: "#fff2c4", D: "#4a3a7a" };
+  var SPRITES = {
+    trophy: ["YYYYYYYYYYY", "YLLYYYYYYOY", "Y.YLYWYYO.Y", "Y.YLYYYYO.Y", ".YYYYYYYOY.", "...YYYYO...", "....YYO....", "....YYO....", "...YYYYYO..", "..YYYYYYYO.", "..OOOOOOOO."],
+    star: ["....Y....", "...YYY...", "...YLY...", "YYYYLYYYY", ".YYYYYYY.", "..YYYYY..", "..YYYYY..", ".YYY.YYO.", ".YY...OO."],
+    coin: ["..KKKK..", ".KYYYYK.", "KYYLYYOK", "KYLYYYOK", "KYLYYYOK", "KYYYYYOK", ".KYYOOK.", "..KKKK.."],
+    check: ["........", ".......G", "......GG", "G....GG.", "GG..GG..", ".GGGG...", "..GG....", "........"],
+    play: ["GG......", "GGGG....", "GGGGGG..", "GGGGGGGG", "GGGGGG..", "GGGG....", "GG......"],
+    retry: ["..YYYY..", ".Y....Y.", "Y....YYY", "Y.....Y.", "Y.......", ".Y....Y.", "..YYYY.."],
+    pause: [".WW..WW.", ".WW..WW.", ".WW..WW.", ".WW..WW.", ".WW..WW.", ".WW..WW."],
+    sound: ["...W....", "..WW..W.", "WWWW...W", "WWWW.W.W", "WWWW...W", "..WW..W.", "...W...."],
+    mute: ["...W....", "..WW.R.R", "WWWW..R.", "WWWW.R.R", "WWWW....", "..WW....", "...W...."]
+  };
+  var DIM = { Y: "#3a2a66", L: "#3a2a66", O: "#2a1c52" };
+  function svg(rows, over) {
+    var h = rows.length, w = rows[0].length, out = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" shape-rendering="crispEdges">';
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        var c = rows[y].charAt(x);
+        if (c === ".") continue;
+        var fill = (over && over[c]) || PAL[c];
+        out += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + fill + '"/>';
+      }
+    }
+    return out + "</svg>";
+  }
+  function url(rows, over) { return 'url("data:image/svg+xml,' + encodeURIComponent(svg(rows, over)) + '")'; }
+  var root = document.documentElement;
+  var css = "";
+  Object.keys(SPRITES).forEach(function (k) {
+    root.style.setProperty("--i-" + k, url(SPRITES[k]));
+    css += ".i-" + k + "{background-image:var(--i-" + k + ")}";
+  });
+  root.style.setProperty("--i-star-off", url(SPRITES.star, DIM));
+  css += ".i-star-off{background-image:var(--i-star-off)}";
+  var st = document.createElement("style");
+  st.textContent = css;
+  document.head.appendChild(st);
+  function ico(name, big) { return '<i class="ico ' + (big ? "big " : "") + "i-" + name + '"></i>'; }
+
+  /* ---------- Sound (works on iPhone and Android) ----------
+     Mobile browsers only allow audio after a tap, and iPhones mute Web Audio
+     when the silent switch is on. We unlock the audio context on the first tap
+     and keep a silent <audio> element playing, which puts the page in the
+     "playback" audio mode so the game is heard even with the silent switch on. */
+  var actx = null, soundOn = true, keepAlive = null, master = null;
+  var SILENT = (function () {
+    try {
+      var n = 4000, buf = new Uint8Array(44 + n);
+      var v = new DataView(buf.buffer);
+      var ws = function (o, s) { for (var i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      ws(0, "RIFF"); v.setUint32(4, 36 + n, true); ws(8, "WAVE"); ws(12, "fmt ");
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+      ws(36, "data"); v.setUint32(40, n, true);
+      for (var i = 0; i < n; i++) v.setUint8(44 + i, 128);
+      var bin = ""; for (var j = 0; j < buf.length; j++) bin += String.fromCharCode(buf[j]);
+      return "data:audio/wav;base64," + btoa(bin);
+    } catch (e) { return ""; }
+  })();
+
+  function audioReady() { return !!(actx && actx.state === "running" && keepAlive && !keepAlive.paused); }
+  function unlockAudio() {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+    try {
+      if (!actx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          actx = new AC();
+          master = actx.createGain();
+          master.gain.value = 0.9;
+          master.connect(actx.destination);
+        }
+      }
+      if (actx) {
+        if (actx.state !== "running") { var rp = actx.resume(); if (rp && rp.catch) rp.catch(function () {}); }
+        var b = actx.createBuffer(1, 1, 22050), s = actx.createBufferSource();
+        s.buffer = b; s.connect(actx.destination); s.start(0);
+      }
+    } catch (e) {}
+    try {
+      if (SILENT) {
+        if (!keepAlive) {
+          keepAlive = new Audio(SILENT);
+          keepAlive.loop = true;
+          keepAlive.setAttribute("playsinline", "");
+          keepAlive.setAttribute("webkit-playsinline", "");
+        }
+        if (keepAlive.paused) { var pr = keepAlive.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      }
+    } catch (e) {}
+  }
+  ["pointerdown", "touchstart", "touchend", "click", "keydown"].forEach(function (ev) {
+    document.addEventListener(ev, function () { if (soundOn && !audioReady()) unlockAudio(); }, { passive: true });
+  });
+
+  function beep(f, d, type, v, delay) {
+    if (!soundOn || !actx || !master) return;
+    try {
+      if (actx.state !== "running") actx.resume();
+      var t = actx.currentTime + (delay || 0) + 0.005;
+      var o = actx.createOscillator(), g = actx.createGain();
+      o.type = type || "square";
+      o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v || 0.2, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g); g.connect(master);
+      o.start(t); o.stop(t + d + 0.03);
+    } catch (e) {}
+  }
+  function buzz(p) { if (!soundOn) return; try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+  /* ---------- Game ---------- */
+  var START_TIME = 60, BONUS = 2, MAX_TIME = 75, BASE = 100, MAX_MULT = 10, SIZE = 6, PENALTY = 3, CHEER_EVERY = 4;
+  var $ = function (id) { return document.getElementById(id); };
+  var elLeft = $("left"), elRight = $("right"), overlay = $("overlay"), panel = $("panel");
+  var elTime = $("time"), elScore = $("score"), elMult = $("mult"), elLevel = $("level");
+  var elBar = $("bar"), elFill = $("barFill"), timeBox = $("timeBox"), banner = $("banner");
+  var btnSound = $("btnSound"), btnPause = $("btnPause");
+  var cheerEl = $("cheer"), cheerTimer = null;
+
+  var S = {};
+  var best = 0;
+  try { best = parseInt(localStorage.getItem("phrasalRush60Best") || "0", 10) || 0; } catch (e) {}
+
+  var deck = [];
+  function shuffle(a) {
+    a = a.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  /* Splits all phrasal verbs into rounds of SIZE, keeping look-alike meanings in different rounds */
+  function buildRounds() {
+    var n = Math.ceil(POOL.length / SIZE);
+    for (var attempt = 0; attempt < 300; attempt++) {
+      var rounds = [], ok = true, i;
+      for (i = 0; i < n; i++) rounds.push([]);
+      shuffle(POOL).forEach(function (it) {
+        if (!ok) return;
+        var opts = rounds.filter(function (r) {
+          return r.length < SIZE && !r.some(function (x) { return x.g === it.g; });
+        });
+        if (!opts.length) { ok = false; return; }
+        opts[Math.floor(Math.random() * opts.length)].push(it);
+      });
+      if (ok) return rounds;
+    }
+    var all = shuffle(POOL), out = [];
+    for (var k = 0; k < n; k++) out.push(all.slice(k * SIZE, (k + 1) * SIZE));
+    return out;
+  }
+  function nextRound() {
+    if (!S.rounds) return buildRounds()[0];
+    return S.rounds[S.roundIdx++];
+  }
+
+  function newRound() {
+    S.items = nextRound();
+    S.rightOrder = shuffle(S.items);
+    S.done = {};
+    S.selL = null; S.selR = null; S.lock = false; S.freeze = false;
+    banner.hidden = true; banner.classList.remove("show");
+    drawBoard(true);
+    hud();
+  }
+
+  function drawBoard(fresh) {
+    elLeft.innerHTML = ""; elRight.innerHTML = "";
+    S.items.forEach(function (it) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "card verb" + (fresh ? " swap" : "");
+      b.dataset.id = it.id;
+      b.innerHTML = '<span class="main"></span><span class="pron"></span>';
+      b.firstChild.textContent = it.v;
+      b.lastChild.textContent = "(" + it.p + ")";
+      b.addEventListener("click", function () { pick("L", it.id); });
+      elLeft.appendChild(b);
+    });
+    S.rightOrder.forEach(function (it) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "card mean" + (fresh ? " swap" : "");
+      b.dataset.id = it.id;
+      b.innerHTML = '<span class="main"></span>';
+      b.firstChild.textContent = it.m;
+      b.addEventListener("click", function () { pick("R", it.id); });
+      elRight.appendChild(b);
+    });
+    paintSel();
+    fitCards();
+  }
+
+  /* Shrinks the text of any card whose content does not fit, so every
+     screen size (phone, tablet, landscape) shows all words without cutting. */
+  function fitCards() {
+    var cards = document.querySelectorAll(".card");
+    Array.prototype.forEach.call(cards, function (c) {
+      var m = c.querySelector(".main"), p = c.querySelector(".pron");
+      m.style.fontSize = ""; if (p) p.style.fontSize = "";
+      var ms = parseFloat(getComputedStyle(m).fontSize);
+      var ps = p ? parseFloat(getComputedStyle(p).fontSize) : 0;
+      var n = 0;
+      while (c.scrollHeight > c.clientHeight + 1 && n++ < 16) {
+        ms = Math.max(8, ms - 1); m.style.fontSize = ms + "px";
+        if (p) { ps = Math.max(9, ps - 1); p.style.fontSize = ps + "px"; }
+      }
+    });
+  }
+  var fitTimer = null;
+  function scheduleFit() { clearTimeout(fitTimer); fitTimer = setTimeout(function () { requestAnimationFrame(fitCards); }, 80); }
+  window.addEventListener("resize", scheduleFit);
+  window.addEventListener("orientationchange", scheduleFit);
+  if (document.fonts) {
+    if (document.fonts.ready) document.fonts.ready.then(scheduleFit);
+    if (document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", scheduleFit);
+  }
+
+  function cardOf(side, id) {
+    return (side === "L" ? elLeft : elRight).querySelector('[data-id="' + id + '"]');
+  }
+  function paintSel() {
+    [elLeft, elRight].forEach(function (rootEl) {
+      Array.prototype.forEach.call(rootEl.children, function (c) {
+        var id = +c.dataset.id;
+        var isSel = (rootEl === elLeft && S.selL === id) || (rootEl === elRight && S.selR === id);
+        c.classList.toggle("sel", isSel);
+        c.setAttribute("aria-pressed", isSel ? "true" : "false");
+      });
+    });
+  }
+
+  function pop(el, text, cls) {
+    el.textContent = text;
+    el.className = "pop " + cls;
+    void el.offsetWidth;
+    el.classList.add("show");
+  }
+
+  function pick(side, id) {
+    if (!S.running || S.paused || S.lock || S.done[id]) return;
+    if (side === "L") S.selL = (S.selL === id ? null : id);
+    else S.selR = (S.selR === id ? null : id);
+    beep(660, 0.05, "square", 0.12);
+    paintSel();
+    if (S.selL !== null && S.selR !== null) resolve();
+  }
+
+  /* Trophy and congratulations every CHEER_EVERY correct matches in a row */
+  function celebrate() {
+    S.trophies++;
+    var n = Math.floor(S.streak / CHEER_EVERY);
+    var msgs = ["¡FELICIDADES!", "¡EXCELENTE!", "¡IMPARABLE!", "¡LEYENDA!"];
+    $("cheerBig").textContent = msgs[Math.min(n, msgs.length) - 1];
+    $("cheerSub").textContent = S.streak + " EN RACHA · PHRASAL MASTER";
+    cheerEl.hidden = false;
+    cheerEl.classList.remove("show"); void cheerEl.offsetWidth; cheerEl.classList.add("show");
+    [523, 659, 784, 1047, 1319].forEach(function (f, i) { beep(f, 0.13, "square", 0.2, 0.15 + i * 0.08); });
+    buzz([40, 30, 40, 30, 120]);
+    clearTimeout(cheerTimer);
+    cheerTimer = setTimeout(function () { cheerEl.hidden = true; cheerEl.classList.remove("show"); }, 1700);
+  }
+
+  function resolve() {
+    var l = S.selL, r = S.selR;
+    var cl = cardOf("L", l), cr = cardOf("R", r);
+    if (l === r) {
+      S.streak++;
+      S.mult = Math.min(S.streak, MAX_MULT);
+      var pts = BASE * S.mult;
+      S.score += pts;
+      S.matches++;
+      S.time = Math.min(MAX_TIME, S.time + BONUS);
+      S.done[l] = true;
+      S.selL = S.selR = null;
+      [cl, cr].forEach(function (c) {
+        c.classList.remove("sel");
+        c.classList.add("ok", "flash-ok");
+        c.disabled = true;
+      });
+      pop($("scorePop"), "+" + pts, "plus");
+      pop($("timePop"), "+" + BONUS + "s", "plus");
+      var up = Math.min(S.streak, MAX_MULT) * 45;
+      beep(520 + up, 0.09, "square", 0.2);
+      beep(780 + up, 0.14, "square", 0.2, 0.08);
+      buzz(25);
+      hud();
+      var cheered = S.streak % CHEER_EVERY === 0;
+      if (cheered) celebrate();
+      if (Object.keys(S.done).length === SIZE) {
+        S.lock = true; S.freeze = true;
+        if (S.roundIdx >= S.rounds.length) {
+          setTimeout(function () { if (S.running) win(); }, cheered ? 1400 : 700);
+          return;
+        }
+        S.level++;
+        if (!cheered) {
+          $("bannerSub").textContent = "NIVEL " + S.level;
+          banner.hidden = false;
+          banner.classList.remove("show"); void banner.offsetWidth; banner.classList.add("show");
+          [523, 659, 784, 1047].forEach(function (f, i) { beep(f, 0.14, "square", 0.2, 0.2 + i * 0.1); });
+          buzz([40, 30, 80]);
+        }
+        setTimeout(function () { if (S.running) newRound(); }, 800);
+      }
+    } else {
+      S.mistakes++;
+      var lost = S.streak > 0;
+      S.streak = 0;
+      S.mult = 1;
+      S.lock = true;
+      cl.classList.remove("sel"); cr.classList.remove("sel");
+      cl.classList.add("bad"); cr.classList.add("bad");
+      if (lost) pop($("scorePop"), "COMBO LOST", "minus");
+      S.time = Math.max(0, S.time - PENALTY);
+      pop($("timePop"), "-" + PENALTY + "s", "minus");
+      timeBox.classList.remove("hit"); void timeBox.offsetWidth; timeBox.classList.add("hit");
+      beep(150, 0.28, "sawtooth", 0.25);
+      buzz([60, 40, 60]);
+      hud();
+      if (S.time <= 0) end();
+      setTimeout(function () {
+        cl.classList.remove("bad"); cr.classList.remove("bad");
+        S.selL = S.selR = null;
+        S.lock = false;
+        paintSel();
+      }, 380);
+    }
+  }
+
+  function hud() {
+    elScore.textContent = S.score;
+    elMult.textContent = "x" + S.mult;
+    elLevel.textContent = S.level + "/" + (S.rounds ? S.rounds.length : Math.ceil(POOL.length / SIZE));
+    var t = Math.max(0, S.time);
+    elTime.textContent = t.toFixed(1);
+    timeBox.classList.toggle("low", t <= 8);
+    elBar.classList.toggle("low", t <= 8);
+    elBar.classList.toggle("warn", t > 8 && t <= 15);
+    elFill.style.width = Math.min(100, (t / START_TIME) * 100) + "%";
+  }
+
+  var timer = null, last = 0;
+  function tick() {
+    var now = performance.now();
+    var dt = Math.min(0.25, (now - last) / 1000);
+    last = now;
+    if (S.freeze) return;
+    S.time -= dt;
+    if (S.time <= 0) { S.time = 0; hud(); end(); return; }
+    hud();
+  }
+
+  function fresh() {
+    return { running: false, paused: false, freeze: false, time: START_TIME, score: 0, streak: 0, mult: 1, level: 1, matches: 0, mistakes: 0, trophies: 0, done: {}, lock: false };
+  }
+
+  function start() {
+    unlockAudio();
+    S = fresh();
+    S.rounds = buildRounds();
+    S.roundIdx = 0;
+    cheerEl.hidden = true;
+    S.running = true;
+    deck = shuffle(POOL);
+    overlay.hidden = true;
+    newRound();
+    last = performance.now();
+    clearInterval(timer);
+    timer = setInterval(tick, 100);
+    beep(523, 0.1, "square", 0.2); beep(784, 0.16, "square", 0.2, 0.1);
+  }
+
+  function pause() {
+    if (!S.running || S.paused) return;
+    S.paused = true;
+    clearInterval(timer);
+    dialog("pause");
+  }
+  function resume() {
+    if (!S.running || !S.paused) return;
+    unlockAudio();
+    S.paused = false;
+    overlay.hidden = true;
+    last = performance.now();
+    clearInterval(timer);
+    timer = setInterval(tick, 100);
+  }
+
+  /* Final screen: every phrasal verb has been shown and matched */
+  function win() {
+    S.running = false;
+    clearInterval(timer);
+    cheerEl.hidden = true;
+    S.timeBonus = Math.floor(Math.max(0, S.time)) * 10;
+    S.score += S.timeBonus;
+    hud();
+    if (S.score > best) {
+      best = S.score;
+      S.newRecord = true;
+      try { localStorage.setItem("phrasalRushBest", String(best)); } catch (e) {}
+    }
+    [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach(function (f, i) { beep(f, 0.16, "square", 0.2, i * 0.12); });
+    buzz([60, 40, 60, 40, 60, 40, 220]);
+    dialog("win");
+  }
+
+  function end() {
+    S.running = false;
+    clearInterval(timer);
+    cheerEl.hidden = true;
+    var isBest = S.score > best;
+    if (isBest && S.score > 0) {
+      best = S.score;
+      try { localStorage.setItem("phrasalRush60Best", String(best)); } catch (e) {}
+    }
+    S.newRecord = isBest && S.score > 0;
+    [392, 330, 262].forEach(function (f, i) { beep(f, 0.22, "square", 0.2, i * 0.18); });
+    buzz([80, 50, 80, 50, 160]);
+    dialog("over");
+  }
+
+  function dialog(kind) {
+    var html = "";
+    overlay.classList.toggle("solid", kind === "pause");
+    if (kind === "intro") {
+      html =
+        '<h2 class="green">PHRASAL RUSH 60</h2>' +
+        '<ul class="rules">' +
+        '<li>Une cada phrasal verb con su significado.</li>' +
+        '<li>Tienes 60 segundos.</li>' +
+        '<li>Cada acierto seguido sube el combo (hasta x' + MAX_MULT + ') y suma 2 segundos.</li>' +
+        '<li>Un error reinicia el combo y resta ' + PENALTY + ' segundos.</li>' +
+        '<li>Cada ' + CHEER_EVERY + ' aciertos seguidos ganas un trofeo.</li>' +
+        '<li>Completa los ' + POOL.length + ' phrasal verbs para ver el final.</li>' +
+        '</ul>' +
+        '<div class="slots"><div class="slot"><span class="lbl">BEST</span><b>' + best + '</b></div></div>' +
+        '<button class="pbtn" id="go" type="button">' + ico("play") + 'START</button>' +
+        '<div class="hint">Sube el volumen del celular para escuchar los sonidos.</div>';
+    } else if (kind === "win") {
+      var wtotal = S.matches + S.mistakes;
+      var wacc = wtotal ? Math.round((S.matches / wtotal) * 100) : 0;
+      html =
+        '<h2 class="green">¡FELICIDADES!</h2>' +
+        '<div class="record">COMPLETASTE LOS ' + POOL.length + ' PHRASAL VERBS</div>' +
+        (S.newRecord ? '<div class="record">NEW RECORD!</div>' : '') +
+        '<div class="trophy-big">' + ico("trophy") + '</div>' +
+        '<div class="stars">' + [0, 1, 2].map(function () { return ico("star", true); }).join("") + '</div>' +
+        '<p class="final-msg">¡Excelente trabajo! Ya practicaste todos los phrasal verbs de la lista. Sigue así.</p>' +
+        '<div class="slots">' +
+        '<div class="slot"><span class="lbl">SCORE</span><b>' + S.score + '</b></div>' +
+        '<div class="slot"><span class="lbl">TIME BONUS</span><b>+' + S.timeBonus + '</b></div>' +
+        '<div class="slot"><span class="lbl">BEST</span><b>' + best + '</b></div>' +
+        '<div class="slot"><span class="lbl">TROPHIES</span><b>' + S.trophies + '</b></div>' +
+        '<div class="slot"><span class="lbl">ACCURACY</span><b>' + wacc + '%</b></div>' +
+        '</div>' +
+        '<button class="pbtn" id="again" type="button">' + ico("retry") + 'PLAY AGAIN</button>';
+    } else if (kind === "pause") {
+      html =
+        '<h2>PAUSE</h2>' +
+        '<button class="pbtn" id="resume" type="button">' + ico("play") + 'RESUME</button>' +
+        '<button class="pbtn gold" id="restart" type="button">' + ico("retry") + 'RESTART</button>';
+    } else {
+      var stars = S.matches >= 36 ? 3 : S.matches >= 24 ? 2 : S.matches >= 12 ? 1 : 0;
+      var total = S.matches + S.mistakes;
+      var acc = total ? Math.round((S.matches / total) * 100) : 0;
+      html =
+        '<h2>GAME OVER</h2>' +
+        (S.newRecord ? '<div class="record">NEW RECORD!</div>' : '') +
+        '<div class="stars">' + [0, 1, 2].map(function (i) { return ico(i < stars ? "star" : "star-off", true); }).join("") + '</div>' +
+        '<div class="slots">' +
+        '<div class="slot"><span class="lbl">SCORE</span><b>' + S.score + '</b></div>' +
+        '<div class="slot"><span class="lbl">BEST</span><b>' + best + '</b></div>' +
+        '<div class="slot"><span class="lbl">PAIRS</span><b>' + S.matches + '</b></div>' +
+        '<div class="slot"><span class="lbl">TROPHIES</span><b>' + S.trophies + '</b></div>' +
+        '<div class="slot"><span class="lbl">ACCURACY</span><b>' + acc + '%</b></div>' +
+        '</div>' +
+        '<button class="pbtn" id="again" type="button">' + ico("retry") + 'PLAY AGAIN</button>';
+    }
+    panel.innerHTML = html;
+    overlay.hidden = false;
+    overlay.scrollTop = 0;
+    var go = $("go"), again = $("again"), res = $("resume"), rs = $("restart");
+    if (go) { go.addEventListener("click", start); go.focus(); }
+    if (again) { again.addEventListener("click", start); again.focus(); }
+    if (res) { res.addEventListener("click", resume); res.focus(); }
+    if (rs) rs.addEventListener("click", start);
+  }
+
+  function setSound() {
+    btnSound.firstChild.className = "ico " + (soundOn ? "i-sound" : "i-mute");
+    btnSound.setAttribute("aria-pressed", soundOn ? "true" : "false");
+  }
+  btnSound.addEventListener("click", function () {
+    soundOn = !soundOn;
+    setSound();
+    if (soundOn) { unlockAudio(); beep(660, 0.08, "square", 0.2); beep(880, 0.1, "square", 0.2, 0.08); }
+    else if (keepAlive) { try { keepAlive.pause(); } catch (e) {} }
+  });
+  btnPause.addEventListener("click", pause);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { pause(); if (keepAlive) { try { keepAlive.pause(); } catch (e) {} } }
+  });
+  setSound();
+
+  // Estado inicial: tablero de muestra detrás de la pantalla de inicio
+  S = fresh();
+  S.lock = true;
+  deck = shuffle(POOL);
+  S.items = nextRound();
+  S.rightOrder = shuffle(S.items);
+  drawBoard(false);
+  hud();
+  dialog("intro");
+})();
+</script>
+</body>
+</html>
